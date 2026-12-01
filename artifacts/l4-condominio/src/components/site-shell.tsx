@@ -1,7 +1,11 @@
 import { Link, useLocation } from 'wouter';
-import { ArrowRight, LogIn, Menu, PackageCheck, ShoppingBag, Store, UserRound, X, ListChecks } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowRight, Bell, CheckCheck, LogIn, Menu, PackageCheck, ShoppingBag, Store, UserRound, X, ListChecks } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useUser, UserButton } from '@clerk/react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { getGetNotificationsQueryKey, useGetNotifications, useMarkNotificationsRead } from '@workspace/api-client-react';
+import type { Notification } from '@workspace/api-client-react';
 const navItems = [
   { href: '/', label: 'Mercado', icon: ShoppingBag },
   { href: '/orders', label: 'Mis pedidos', icon: PackageCheck },
@@ -11,8 +15,8 @@ const navItems = [
 ];
 const logoAsset = `${import.meta.env.BASE_URL}laureles-logo.png`;
 
-      export function SiteShell({ children }: { children: ReactNode }) {
-        const [location] = useLocation();
+      export function SiteShell({ children, adminAuthenticated = false }: { children: ReactNode; adminAuthenticated?: boolean }) {
+        const [location, setLocation] = useLocation();
         const [menuOpen, setMenuOpen] = useState(false);
         const { isSignedIn, isLoaded } = useUser();
 
@@ -36,27 +40,31 @@ const logoAsset = `${import.meta.env.BASE_URL}laureles-logo.png`;
                   ))}
                 </nav>
 
-                {/* Sección dinámica de autenticación y botón de cerrar sesión */}
-                <div className="hidden items-center gap-3 sm:flex">
-                  {isLoaded && isSignedIn ? (
-                    <div className="flex items-center gap-3" data-testid="container-user-logged-in">
-                      <UserButton/>
-                    </div>
-                  ) : (
-                    <>
-                      <Link href="/sign-in" className="rounded-full px-4 py-2 text-sm font-medium text-foreground hover:bg-muted" data-testid="link-sign-in">
-                        <LogIn size={16} className="mr-1.5 inline" />Ingresar
-                      </Link>
-                      <Link href="/register" className="rounded-full bg-[#a2d64b] px-5 py-2.5 text-sm font-bold text-[#243c54] shadow-sm transition-transform hover:-translate-y-0.5" data-testid="link-join">
-                        Unirme a la comunidad <ArrowRight size={15} className="ml-1 inline" />
-                      </Link>
-                    </>
-                  )}
+                <div className="ml-auto flex items-center gap-3">
+                  <NotificationBell
+                    enabled={Boolean(isSignedIn) || adminAuthenticated}
+                    onNavigate={(path) => setLocation(path)}
+                  />
+                  <div className="hidden items-center gap-3 sm:flex">
+                    {isLoaded && isSignedIn ? (
+                      <div className="flex items-center gap-3" data-testid="container-user-logged-in">
+                        <UserButton/>
+                      </div>
+                    ) : (
+                      <>
+                        <Link href="/sign-in" className="rounded-full px-4 py-2 text-sm font-medium text-foreground hover:bg-muted" data-testid="link-sign-in">
+                          <LogIn size={16} className="mr-1.5 inline" />Ingresar
+                        </Link>
+                        <Link href="/register" className="rounded-full bg-[#a2d64b] px-5 py-2.5 text-sm font-bold text-[#243c54] shadow-sm transition-transform hover:-translate-y-0.5" data-testid="link-join">
+                          Unirme a la comunidad <ArrowRight size={15} className="ml-1 inline" />
+                        </Link>
+                      </>
+                    )}
+                  </div>
+                  <button className="rounded-xl p-2 text-foreground lg:hidden" aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setMenuOpen(!menuOpen)} data-testid="button-mobile-menu">
+                    {menuOpen ? <X size={21} /> : <Menu size={21} />}
+                  </button>
                 </div>
-
-                <button className="rounded-xl p-2 text-foreground lg:hidden" aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setMenuOpen(!menuOpen)} data-testid="button-mobile-menu">
-                  {menuOpen ? <X size={21} /> : <Menu size={21} />}
-                </button>
               </div>
               {menuOpen && <nav className="grid gap-1 border-t border-border px-5 py-3 lg:hidden" aria-label="Navegación móvil">
                 {navItems.map(({ href, label, icon: Icon }) => <Link key={href} href={href} onClick={() => setMenuOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium hover:bg-muted" data-testid={`link-mobile-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={17} />{label}</Link>)}
@@ -82,6 +90,97 @@ const logoAsset = `${import.meta.env.BASE_URL}laureles-logo.png`;
         </div>
       </footer>
     </div>
+  );
+}
+
+function NotificationBell({ enabled, onNavigate }: { enabled: boolean; onNavigate: (path: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const notifications = useGetNotifications({
+    query: {
+      queryKey: getGetNotificationsQueryKey(),
+      enabled,
+      refetchOnWindowFocus: true,
+      refetchInterval: enabled ? 45_000 : false,
+      retry: false,
+    },
+  });
+  const markRead = useMarkNotificationsRead();
+  if (!enabled) return null;
+  const unreadCount = notifications.data?.unreadCount ?? 0;
+  const markAllAsRead = () => markRead.mutate({ data: {} }, {
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: getGetNotificationsQueryKey() }),
+  });
+  const openNotification = (notification: Notification) => {
+    setOpen(false);
+    const target = notification.link.startsWith('/') && !notification.link.startsWith('//')
+      ? notification.link
+      : '/';
+    if (notification.isRead) {
+      onNavigate(target);
+      return;
+    }
+    markRead.mutate({ data: { notificationId: notification.id } }, {
+      onSettled: () => {
+        queryClient.invalidateQueries({ queryKey: getGetNotificationsQueryKey() });
+        onNavigate(target);
+      },
+    });
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={unreadCount ? `Notificaciones, ${unreadCount} sin leer` : 'Notificaciones'}
+          className="relative inline-flex h-10 w-10 items-center justify-center rounded-full text-[#29445f] transition hover:bg-muted"
+          data-testid="button-notifications"
+        >
+          <Bell size={19} />
+          {unreadCount > 0 && <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-5 text-white" data-testid="badge-unread-notifications">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border-border bg-card p-0 shadow-xl" data-testid="panel-notifications">
+        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+          <div>
+            <p className="text-sm font-semibold text-[#29445f]">Notificaciones</p>
+            <p className="text-xs text-muted-foreground">{unreadCount ? `${unreadCount} sin leer` : 'Estás al día'}</p>
+          </div>
+          <button
+            type="button"
+            onClick={markAllAsRead}
+            disabled={unreadCount === 0 || markRead.isPending}
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold text-[#52743a] hover:bg-[#eaf4df] disabled:cursor-not-allowed disabled:opacity-45"
+            data-testid="button-mark-all-notifications-read"
+          >
+            <CheckCheck size={14} />Marcar todas como leídas
+          </button>
+        </div>
+        <div className="max-h-[360px] overflow-y-auto">
+          {notifications.isLoading ? <p className="px-4 py-8 text-center text-sm text-muted-foreground" role="status">Cargando notificaciones…</p>
+            : notifications.isError ? <div className="px-4 py-7 text-center"><p className="text-sm text-muted-foreground">No pudimos cargar las notificaciones.</p><button type="button" onClick={() => notifications.refetch()} className="mt-2 text-xs font-semibold text-[#52743a]" data-testid="button-retry-notifications">Intentar de nuevo</button></div>
+              : !notifications.data?.notifications.length ? <p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-notifications">Todavía no tienes notificaciones.</p>
+                : notifications.data.notifications.map((notification) => (
+                  <button
+                    key={notification.id}
+                    type="button"
+                    onClick={() => openNotification(notification)}
+                    className={`block w-full border-b border-border/70 px-4 py-3 text-left transition last:border-b-0 hover:bg-muted/70 ${notification.isRead ? 'bg-card' : 'bg-[#f4f7ed]'}`}
+                    data-testid={`button-notification-${notification.id}`}
+                  >
+                    <span className="flex items-start gap-2">
+                      <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${notification.isRead ? 'bg-transparent' : 'bg-red-500'}`} />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-[#29445f]">{notification.title}</span>
+                        <span className="mt-1 block text-xs leading-5 text-muted-foreground">{notification.message}</span>
+                        <span className="mt-1.5 block text-[10px] text-muted-foreground">{new Date(notification.createdAt).toLocaleString('es-PE')}</span>
+                      </span>
+                    </span>
+                  </button>
+                ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 

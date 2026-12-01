@@ -13,6 +13,7 @@ import {
   CreateProductBody,
   CreateReportBody,
   CreateReviewBody,
+  MarkNotificationsReadBody,
   ResolveReportBody,
   SaveProfileBody,
   SetProductFeaturedBody,
@@ -93,9 +94,82 @@ function adminOnly(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
+function signedInOrAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (hasAdminSession(req)) {
+    next();
+    return;
+  }
+  signedIn(req, res, next);
+}
+
 async function profileFor(userId: string) {
   const result = await pool.query<Row>("SELECT * FROM l4_profiles WHERE id = $1", [userId]);
   return result.rows[0];
+}
+
+let notificationTableReady: Promise<void> | undefined;
+function ensureNotificationTable(): Promise<void> {
+  if (!notificationTableReady) {
+    notificationTableReady = (async () => {
+      await pool.query(
+        `CREATE TABLE IF NOT EXISTS l4_notifications (
+          id text PRIMARY KEY,
+          user_id text,
+          recipient_role text,
+          title text NOT NULL,
+          message text NOT NULL,
+          link text NOT NULL,
+          is_read boolean NOT NULL DEFAULT false,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          CHECK (user_id IS NOT NULL OR recipient_role = 'admin')
+        )`,
+      );
+      await pool.query(
+        "CREATE INDEX IF NOT EXISTS l4_notifications_user_created_idx ON l4_notifications (user_id, created_at DESC) WHERE user_id IS NOT NULL",
+      );
+      await pool.query(
+        "CREATE INDEX IF NOT EXISTS l4_notifications_role_created_idx ON l4_notifications (recipient_role, created_at DESC) WHERE recipient_role IS NOT NULL",
+      );
+    })().catch((cause) => {
+      notificationTableReady = undefined;
+      throw cause;
+    });
+  }
+  return notificationTableReady;
+}
+
+async function insertNotification(
+  recipient: { userId: string } | { role: "admin" },
+  title: string,
+  message: string,
+  link: string,
+) {
+  await ensureNotificationTable();
+  const userId = "userId" in recipient ? recipient.userId : null;
+  const role = "role" in recipient ? recipient.role : null;
+  await pool.query(
+    `INSERT INTO l4_notifications (id, user_id, recipient_role, title, message, link)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [randomUUID(), userId, role, title, message, link],
+  );
+}
+
+async function notificationAccess(req: Request, res: Response) {
+  const userId = getAuth(req).userId ?? null;
+  const adminSession = hasAdminSession(req);
+  if (!userId && !adminSession) {
+    error(res, 401, "Inicia sesión para consultar tus notificaciones.");
+    return null;
+  }
+  const profile = userId ? await profileFor(userId) : null;
+  if (profile?.is_blocked && !adminSession) {
+    error(res, 403, "Tu cuenta está bloqueada.");
+    return null;
+  }
+  return {
+    userId: profile ? String(profile.id) : userId,
+    isAdmin: adminSession || Boolean(profile?.is_admin),
+  };
 }
 
 async function activeProfile(req: Request, res: Response) {
@@ -274,7 +348,7 @@ router.post("/l4/admin/login", async (req, res) => {
   const token = `${timestamp}.${adminSignature(timestamp)}`;
   res.setHeader(
     "Set-Cookie",
-    `l4_admin=${token}; Path=/api/l4/admin; Max-Age=28800; HttpOnly; Secure; SameSite=None`,
+    `l4_admin=${token}; Path=/api/l4; Max-Age=28800; HttpOnly; Secure; SameSite=None`,
   );
   return res.json({ success: true, message: "Sesión de administración iniciada." });
 });
@@ -283,6 +357,59 @@ router.get("/l4/profile", signedIn, async (req, res) => {
   const profile = await profileFor(currentUser(req));
   if (!profile) return error(res, 404, "Completa el registro para usar L4.");
   return res.json(mapProfile(profile));
+});
+
+router.get("/l4/notifications", signedInOrAdmin, async (req, res) => {
+  const access = await notificationAccess(req, res);
+  if (!access) return;
+  await ensureNotificationTable();
+  const params = [access.userId, access.isAdmin];
+  const [notifications, unread] = await Promise.all([
+    pool.query<Row>(
+      `SELECT id, title, message, link, is_read, created_at
+       FROM l4_notifications
+       WHERE ($1::text IS NOT NULL AND user_id = $1)
+          OR ($2::boolean AND recipient_role = 'admin')
+       ORDER BY created_at DESC LIMIT 20`,
+      params,
+    ),
+    pool.query<Row>(
+      `SELECT COUNT(*)::int AS unread_count
+       FROM l4_notifications
+       WHERE is_read = false
+         AND (($1::text IS NOT NULL AND user_id = $1)
+           OR ($2::boolean AND recipient_role = 'admin'))`,
+      params,
+    ),
+  ]);
+  return res.json({
+    notifications: notifications.rows.map((row) => ({
+      id: String(row.id),
+      title: String(row.title),
+      message: String(row.message),
+      link: String(row.link),
+      isRead: Boolean(row.is_read),
+      createdAt: dateString(row.created_at),
+    })),
+    unreadCount: Number(unread.rows[0]?.unread_count ?? 0),
+  });
+});
+
+router.post("/l4/notifications/read", signedInOrAdmin, async (req, res) => {
+  const access = await notificationAccess(req, res);
+  if (!access) return;
+  const parsed = MarkNotificationsReadBody.safeParse(req.body);
+  if (!parsed.success) return error(res, 400, "La solicitud para marcar notificaciones no es válida.");
+  await ensureNotificationTable();
+  const values: unknown[] = [access.userId, access.isAdmin];
+  let where = `(($1::text IS NOT NULL AND user_id = $1)
+    OR ($2::boolean AND recipient_role = 'admin'))`;
+  if (parsed.data.notificationId) {
+    values.push(parsed.data.notificationId);
+    where += ` AND id = $3`;
+  }
+  await pool.query(`UPDATE l4_notifications SET is_read = true WHERE ${where}`, values);
+  return res.json({ success: true, message: "Notificaciones marcadas como leídas." });
 });
 
 router.post("/l4/upload", signedIn, async (req, res) => {
@@ -609,6 +736,13 @@ router.post("/l4/orders", signedIn, async (req, res) => {
       JSON.stringify(orderItems),
     ],
   );
+  const orderedProducts = orderItems.map((item) => `${item.productName} × ${item.quantity}`).join(", ");
+  await insertNotification(
+    { userId: String(parsed.data.sellerId) },
+    "Nuevo pedido",
+    `${profile.display_name} compró ${orderedProducts}. Total: S/ ${total.toFixed(2)}.`,
+    "/orders",
+  );
   const result = await pool.query<Row>(
     `SELECT o.*, seller.display_name AS seller_name
      FROM l4_orders o JOIN l4_profiles seller ON seller.id = o.seller_id WHERE o.id = $1`,
@@ -622,6 +756,11 @@ router.patch("/l4/orders/:orderId/status", signedIn, async (req, res) => {
   if (!profile) return;
   const parsed = UpdateOrderStatusBody.safeParse(req.body);
   if (!parsed.success) return error(res, 400, "Elige un estado válido.");
+  const previous = await pool.query<Row>(
+    "SELECT status FROM l4_orders WHERE id = $1 AND seller_id = $2",
+    [req.params.orderId, profile.id],
+  );
+  if (!previous.rows[0]) return error(res, 404, "No encontramos ese pedido de tu tienda.");
   const result = await pool.query<Row>(
     `UPDATE l4_orders SET status = $1
      WHERE id = $2 AND seller_id = $3
@@ -634,6 +773,20 @@ router.patch("/l4/orders/:orderId/status", signedIn, async (req, res) => {
      JOIN l4_profiles seller ON seller.id = o.seller_id WHERE o.id = $1`,
     [req.params.orderId],
   );
+  const notifyStatuses: Record<string, string> = {
+    preparing: "preparando",
+    ready: "en camino",
+    delivered: "entregado",
+  };
+  const nextStatus = notifyStatuses[parsed.data.status];
+  if (nextStatus && previous.rows[0].status !== parsed.data.status) {
+    await insertNotification(
+      { userId: String(saved.rows[0].buyer_id) },
+      "Actualización de tu pedido",
+      `${profile.display_name} indicó que tu pedido está ${nextStatus}.`,
+      "/orders",
+    );
+  }
   return res.json(mapOrder(saved.rows[0]));
 });
 
@@ -692,7 +845,7 @@ router.post("/l4/featured-requests", signedIn, async (req, res) => {
   const parsed = CreateFeaturedRequestBody.safeParse(req.body);
   if (!parsed.success) return error(res, 400, "Elige un producto para destacar.");
   const product = await pool.query<Row>(
-    "SELECT id, seller_id FROM l4_products WHERE id = $1",
+    "SELECT id, seller_id, title FROM l4_products WHERE id = $1",
     [parsed.data.productId],
   );
   if (!product.rows[0] || product.rows[0].seller_id !== profile.id) {
@@ -706,6 +859,12 @@ router.post("/l4/featured-requests", signedIn, async (req, res) => {
     `INSERT INTO l4_featured_requests (id, product_id, seller_id, receipt_url)
      VALUES ($1, $2, $3, $4)`,
     [id, parsed.data.productId, profile.id, parsed.data.receiptUrl ?? null],
+  );
+  await insertNotification(
+    { role: "admin" },
+    "Nueva solicitud de destacado",
+    `${profile.display_name} solicitó destacar “${String(product.rows[0].title)}”.`,
+    "/admin",
   );
   const result = await pool.query<Row>(
     `SELECT f.*, p.title AS product_name, p.price, p.featured_until, seller.display_name AS seller_name
@@ -757,6 +916,48 @@ router.post("/l4/featured-requests/:requestId/approve", adminOnly, async (req, r
     [req.params.requestId],
   );
   const row = result.rows[0];
+  await insertNotification(
+    { userId: String(row.seller_id) },
+    "Solicitud de destacado aprobada",
+    `El administrador aprobó el destacado de “${String(row.product_name)}”.`,
+    "/seller",
+  );
+  return res.json({
+    id: String(row.id),
+    productId: String(row.product_id),
+    productName: String(row.product_name),
+    sellerName: String(row.seller_name),
+    price: Number(row.price),
+    receiptUrl: row.receipt_url ? String(row.receipt_url) : null,
+    featuredUntil: dateString(row.featured_until),
+    status: String(row.status),
+    createdAt: dateString(row.created_at),
+  });
+});
+
+router.post("/l4/featured-requests/:requestId/reject", adminOnly, async (req, res) => {
+  const pending = await pool.query<Row>(
+    "SELECT * FROM l4_featured_requests WHERE id = $1 AND status = 'pending'",
+    [req.params.requestId],
+  );
+  if (!pending.rows[0]) return error(res, 404, "La solicitud ya fue revisada o no existe.");
+  await pool.query(
+    "UPDATE l4_featured_requests SET status = 'rejected' WHERE id = $1",
+    [req.params.requestId],
+  );
+  const result = await pool.query<Row>(
+    `SELECT f.*, p.title AS product_name, p.price, p.featured_until, seller.display_name AS seller_name
+     FROM l4_featured_requests f JOIN l4_products p ON p.id = f.product_id
+     JOIN l4_profiles seller ON seller.id = f.seller_id WHERE f.id = $1`,
+    [req.params.requestId],
+  );
+  const row = result.rows[0];
+  await insertNotification(
+    { userId: String(row.seller_id) },
+    "Solicitud de destacado rechazada",
+    `El administrador no aprobó el destacado de “${String(row.product_name)}”.`,
+    "/seller",
+  );
   return res.json({
     id: String(row.id),
     productId: String(row.product_id),

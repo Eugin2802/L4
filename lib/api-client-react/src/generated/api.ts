@@ -35,6 +35,9 @@ import type {
   HealthStatus,
   ImageUploadResult,
   ListProductsParams,
+  NotificationList,
+  NotificationReadInput,
+  NotificationsReadResult,
   Order,
   OrderInput,
   OrderStatusInput,
@@ -1565,6 +1568,171 @@ export const useConfirmOrderReceived = <TError = ErrorType<unknown>,
       return useMutation(getConfirmOrderReceivedMutationOptions(options));
     }
 
+export const getGetNotificationsUrl = () => {
+
+
+
+
+  return `/api/l4/notifications`
+}
+
+/**
+ * @summary Read notifications for the signed-in resident or administrator
+ */
+export const getNotifications = async ( options?: Parameters<typeof customFetch>[1]): Promise<NotificationList> => {
+
+  return customFetch<NotificationList>(getGetNotificationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetNotificationsQueryKey = () => {
+    return [
+    `/api/l4/notifications`
+    ] as const;
+    }
+
+
+export const getGetNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof getNotifications>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getNotifications>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetNotificationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getNotifications>>> = ({ signal }) => getNotifications({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getNotifications>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetNotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof getNotifications>>>
+export type GetNotificationsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Read notifications for the signed-in resident or administrator
+ */
+
+export function useGetNotifications<TData = Awaited<ReturnType<typeof getNotifications>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getNotifications>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetNotificationsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getMarkNotificationsReadUrl = () => {
+
+
+
+
+  return `/api/l4/notifications/read`
+}
+
+/**
+ * @summary Mark one notification or all notifications as read
+ */
+export const markNotificationsRead = async (notificationReadInput: NotificationReadInput, options?: Parameters<typeof customFetch>[1]): Promise<NotificationsReadResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<NotificationsReadResult>(getMarkNotificationsReadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(notificationReadInput)
+  }
+);}
+
+
+
+
+
+export const getMarkNotificationsReadMutationKey = () => ['markNotificationsRead'] as const;
+
+export const getMarkNotificationsReadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markNotificationsRead>>, TError,MarkNotificationsReadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markNotificationsRead>>, TError,MarkNotificationsReadMutationVariables, TContext> => {
+
+const mutationKey = getMarkNotificationsReadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markNotificationsRead>>, MarkNotificationsReadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  markNotificationsRead(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkNotificationsReadMutationResult = NonNullable<Awaited<ReturnType<typeof markNotificationsRead>>>
+    export type MarkNotificationsReadMutationBody = BodyType<NotificationReadInput>
+    export type MarkNotificationsReadMutationError = ErrorType<unknown>
+    export type MarkNotificationsReadMutationVariables = {data: BodyType<NotificationReadInput>}
+
+    /**
+ * @summary Mark one notification or all notifications as read
+ */
+export const useMarkNotificationsRead = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markNotificationsRead>>, TError,MarkNotificationsReadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof markNotificationsRead>>,
+        TError,
+        MarkNotificationsReadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMarkNotificationsReadMutationOptions(options));
+    }
+
 export const getCreateReviewUrl = () => {
 
 
@@ -2143,6 +2311,80 @@ export const useApproveFeaturedRequest = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getApproveFeaturedRequestMutationOptions(options));
+    }
+
+export const getRejectFeaturedRequestUrl = (requestId: string,) => {
+
+
+
+
+  return `/api/l4/featured-requests/${requestId}/reject`
+}
+
+/**
+ * @summary Reject a featured product request
+ */
+export const rejectFeaturedRequest = async (requestId: string, options?: Parameters<typeof customFetch>[1]): Promise<FeaturedRequest> => {
+
+  return customFetch<FeaturedRequest>(getRejectFeaturedRequestUrl(requestId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRejectFeaturedRequestMutationKey = () => ['rejectFeaturedRequest'] as const;
+
+export const getRejectFeaturedRequestMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectFeaturedRequest>>, TError,RejectFeaturedRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rejectFeaturedRequest>>, TError,RejectFeaturedRequestMutationVariables, TContext> => {
+
+const mutationKey = getRejectFeaturedRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rejectFeaturedRequest>>, RejectFeaturedRequestMutationVariables> = (props) => {
+          const {requestId} = props ?? {};
+
+          return  rejectFeaturedRequest(requestId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RejectFeaturedRequestMutationResult = NonNullable<Awaited<ReturnType<typeof rejectFeaturedRequest>>>
+
+    export type RejectFeaturedRequestMutationError = ErrorType<unknown>
+    export type RejectFeaturedRequestMutationVariables = {requestId: string}
+
+    /**
+ * @summary Reject a featured product request
+ */
+export const useRejectFeaturedRequest = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectFeaturedRequest>>, TError,RejectFeaturedRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof rejectFeaturedRequest>>,
+        TError,
+        RejectFeaturedRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRejectFeaturedRequestMutationOptions(options));
     }
 
 export const getGetAdminOverviewUrl = () => {

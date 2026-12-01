@@ -451,6 +451,35 @@ export const ConfirmOrderReceivedResponse = zod.object({
 
 
 /**
+ * @summary Read notifications for the signed-in resident or administrator
+ */
+export const GetNotificationsResponse = zod.object({
+  "notifications": zod.array(zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "message": zod.string(),
+  "link": zod.string(),
+  "isRead": zod.boolean(),
+  "createdAt": zod.coerce.date()
+})),
+  "unreadCount": zod.number().int()
+})
+
+
+/**
+ * @summary Mark one notification or all notifications as read
+ */
+export const MarkNotificationsReadBody = zod.object({
+  "notificationId": zod.string().optional()
+})
+
+export const MarkNotificationsReadResponse = zod.object({
+  "success": zod.boolean(),
+  "message": zod.string()
+})
+
+
+/**
  * @summary Rate a delivered product
  */
 export const createReviewBodyRatingMax = 5;
@@ -583,6 +612,26 @@ export const ApproveFeaturedRequestParams = zod.object({
 })
 
 export const ApproveFeaturedRequestResponse = zod.object({
+  "id": zod.string(),
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "sellerName": zod.string(),
+  "price": zod.number(),
+  "receiptUrl": zod.string().nullable(),
+  "featuredUntil": zod.string().nullable(),
+  "status": zod.string(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Reject a featured product request
+ */
+export const RejectFeaturedRequestParams = zod.object({
+  "requestId": zod.coerce.string()
+})
+
+export const RejectFeaturedRequestResponse = zod.object({
   "id": zod.string(),
   "productId": zod.string(),
   "productName": zod.string(),

@@ -311,6 +311,33 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
+  /l4/notifications:
+    get:
+      operationId: getNotifications
+      tags: [marketplace]
+      summary: Read notifications for the signed-in resident or administrator
+      responses:
+        "200":
+          description: Recent notifications and unread count
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationList" }
+  /l4/notifications/read:
+    post:
+      operationId: markNotificationsRead
+      tags: [marketplace]
+      summary: Mark one notification or all notifications as read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationReadInput" }
+      responses:
+        "200":
+          description: Updated read state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationsReadResult" }
   /l4/reviews:
     post:
       operationId: createReview
@@ -412,6 +439,22 @@ paths:
       responses:
         "200":
           description: Approved request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeaturedRequest" }
+  /l4/featured-requests/{requestId}/reject:
+    post:
+      operationId: rejectFeaturedRequest
+      tags: [administration]
+      summary: Reject a featured product request
+      parameters:
+        - in: path
+          name: requestId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Rejected featured request
           content:
             application/json:
               schema: { $ref: "#/components/schemas/FeaturedRequest" }
@@ -744,6 +787,34 @@ components:
           items: { $ref: "#/components/schemas/OrderLine" }
         createdAt: { type: string }
       required: [id, sellerId, sellerName, buyerId, buyerName, phone, tower, apartment, total, status, confirmed, items, createdAt]
+    Notification:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        message: { type: string }
+        link: { type: string }
+        isRead: { type: boolean }
+        createdAt: { type: string, format: date-time }
+      required: [id, title, message, link, isRead, createdAt]
+    NotificationList:
+      type: object
+      properties:
+        notifications:
+          type: array
+          items: { $ref: "#/components/schemas/Notification" }
+        unreadCount: { type: integer }
+      required: [notifications, unreadCount]
+    NotificationReadInput:
+      type: object
+      properties:
+        notificationId: { type: string }
+    NotificationsReadResult:
+      type: object
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+      required: [success, message]
     ReviewInput:
       type: object
       properties:

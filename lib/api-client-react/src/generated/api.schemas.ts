@@ -205,6 +205,29 @@ export interface Order {
   createdAt: string;
 }
 
+export interface Notification {
+  id: string;
+  title: string;
+  message: string;
+  link: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface NotificationList {
+  notifications: Notification[];
+  unreadCount: number;
+}
+
+export interface NotificationReadInput {
+  notificationId?: string;
+}
+
+export interface NotificationsReadResult {
+  success: boolean;
+  message: string;
+}
+
 export interface ReviewInput {
   orderId: string;
   productId: string;
