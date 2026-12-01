@@ -57,6 +57,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Profile"
+  /l4/upload:
+    post:
+      operationId: uploadImage
+      tags: [marketplace]
+      summary: Upload a resident image to Cloudinary
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadImageInput"
+      responses:
+        "200":
+          description: Uploaded image URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageUploadResult"
   /l4/admin/login:
     post:
       operationId: adminLogin
@@ -589,6 +607,19 @@ components:
         acceptedTerms: { type: boolean }
         isAdult: { type: boolean }
       required: [email, displayName, shopName, phone, acceptedTerms, isAdult]
+    UploadImageInput:
+      type: object
+      properties:
+        image:
+          type: string
+          maxLength: 11200000
+          pattern: "^data:image/(jpeg|png|webp|gif|heic|heif);base64,[A-Za-z0-9+/]+=*$"
+      required: [image]
+    ImageUploadResult:
+      type: object
+      properties:
+        url: { type: string, format: uri }
+      required: [url]
     AdminLoginInput:
       type: object
       properties:

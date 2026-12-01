@@ -1,3 +1,4 @@
+import { uploadImage } from "../cloudinary";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { getAuth } from "@clerk/express";
 import { ReplitConnectors } from "@replit/connectors-sdk";
@@ -16,6 +17,8 @@ import {
   SaveProfileBody,
   SetProductFeaturedBody,
   ToggleFavoriteBody,
+  UploadImageBody,
+  UploadImageResponse,
   UpdateAdminSettingsBody,
   UpdateCategoryBody,
   UpdateOrderStatusBody,
@@ -48,6 +51,18 @@ function safeEqual(left: string, right: string) {
   const leftBytes = Buffer.from(left);
   const rightBytes = Buffer.from(right);
   return leftBytes.length === rightBytes.length && timingSafeEqual(leftBytes, rightBytes);
+}
+
+function imageBytesMatchType(mimeType: string, bytes: Buffer) {
+  if (mimeType === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (mimeType === "image/png") return bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (mimeType === "image/webp") return bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+  if (mimeType === "image/gif") return bytes.toString("ascii", 0, 3) === "GIF";
+  if (mimeType === "image/heic" || mimeType === "image/heif") {
+    const brand = bytes.toString("ascii", 8, 12);
+    return bytes.toString("ascii", 4, 8) === "ftyp" && ["heic", "heix", "hevc", "hevx", "mif1", "msf1"].includes(brand);
+  }
+  return false;
 }
 
 function adminSignature(timestamp: string) {
@@ -270,6 +285,41 @@ router.get("/l4/profile", signedIn, async (req, res) => {
   return res.json(mapProfile(profile));
 });
 
+router.post("/l4/upload", signedIn, async (req, res) => {
+  const parsed = UploadImageBody.safeParse(req.body);
+  if (!parsed.success) return error(res, 400, "Envía una imagen válida en base64.");
+
+  const match = /^data:(image\/(?:jpeg|png|webp|gif|heic|heif));base64,([A-Za-z0-9+/]+={0,2})$/.exec(parsed.data.image);
+  if (!match) return error(res, 400, "El formato de imagen no es compatible.");
+
+  const [, mimeType, encoded] = match;
+  const bytes = Buffer.from(encoded, "base64");
+  if (!bytes.length || bytes.toString("base64") !== encoded) {
+    return error(res, 400, "La imagen en base64 está dañada.");
+  }
+  if (bytes.byteLength > 8 * 1024 * 1024) {
+    return error(res, 413, "La imagen debe pesar 8 MB o menos.");
+  }
+  if (!imageBytesMatchType(mimeType, bytes)) {
+    return error(res, 400, "El contenido no coincide con el tipo de imagen.");
+  }
+  if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+    req.log.error("Cloudinary secrets are not configured.");
+    return error(res, 503, "La carga de imágenes no está configurada.");
+  }
+
+  try {
+    const url = await uploadImage(parsed.data.image, "l4-condominio");
+    return res.json(UploadImageResponse.parse({ url }));
+  } catch (cause) {
+    req.log.error(
+      { userId: currentUser(req), errorName: cause instanceof Error ? cause.name : "UnknownError" },
+      "Cloudinary image upload failed.",
+    );
+    return error(res, 502, "No se pudo subir la imagen. Inténtalo de nuevo.");
+  }
+});
+
 router.post("/l4/profile", signedIn, async (req, res) => {
   const parsed = SaveProfileBody.safeParse(req.body);
   if (!parsed.success) return error(res, 400, "Revisa los datos del perfil.");
@@ -334,13 +384,19 @@ router.post("/l4/products", signedIn, async (req, res) => {
   if (!profile) return;
   const parsed = CreateProductBody.safeParse(req.body);
   if (!parsed.success) return error(res, 400, "Revisa los datos del producto.");
+
+  if (parsed.data.imageUrl?.startsWith("data:image/")) {
+    return error(res, 400, "Sube la imagen primero y guarda la URL de Cloudinary.");
+  }
+  const imageUrl = parsed.data.imageUrl;
+
   const exists = await pool.query("SELECT id FROM l4_categories WHERE id = $1", [parsed.data.categoryId]);
   if (!exists.rowCount) return error(res, 400, "Elige una categoría disponible.");
   const id = randomUUID();
   await pool.query(
     `INSERT INTO l4_products (id, seller_id, category_id, title, description, price, image_url)
      VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [id, profile.id, parsed.data.categoryId, parsed.data.title, parsed.data.description, parsed.data.price, parsed.data.imageUrl ?? null],
+    [id, profile.id, parsed.data.categoryId, parsed.data.title, parsed.data.description, parsed.data.price, imageUrl ?? null]
   );
   const created = await productRows("AND p.id = $1", [id], "newest");
   return res.status(201).json(mapProduct(created[0]));

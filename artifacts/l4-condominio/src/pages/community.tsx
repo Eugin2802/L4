@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
+import { readImageAsDataUrl } from '@/lib/read-image-as-data-url';
 import { useUser } from '@clerk/react';
 import { Link, useLocation } from 'wouter';
 import { ArrowDownToLine, ArrowRight, BadgeCheck, Check, ChevronRight, CircleAlert, ClipboardList, CreditCard, FileImage, LockKeyhole, MessageCircle, Plus, Shield, Store, Upload, Users, X } from 'lucide-react';
@@ -39,6 +40,7 @@ import {
   useUpdateOrderStatus,
   useSetProductFeatured,
   useDeleteReview,
+  useUploadImage,
 } from '@workspace/api-client-react';
 import type { CategoryInput, FeaturedRequestInput, OrderStatusInputStatus, Product, ProductInput, ProfileInput, ReportResolutionInputStatus, Review } from '@workspace/api-client-react';
 import { PageHeading, SiteShell, StatePanel } from '@/components/site-shell';
@@ -85,9 +87,12 @@ export function ProfilePage() {
   const profile = useGetProfile();
   const { isLoaded: clerkLoaded, user } = useUser();
   const saveProfile = useSaveProfile();
+  const uploadImage = useUploadImage();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<ProfileInput>({ email: '', displayName: '', shopName: '', phone: '', acceptedTerms: false, isAdult: false });
   const [preview, setPreview] = useState('');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarUploadError, setAvatarUploadError] = useState('');
   const [saved, setSaved] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [initialized, setInitialized] = useState(false);
@@ -119,18 +124,64 @@ export function ProfilePage() {
     }
   }, [profile.data, profile.isError, initialized, clerkLoaded, clerkEmail, user?.fullName]);
   const acceptConsent = (field: 'acceptedTerms' | 'isAdult', value: boolean) => setDraft((current) => ({ ...current, [field]: value }));
-  const selectFile = (file?: File) => {
-    if (!file || !file.type.startsWith('image/')) return;
-    setPreview(URL.createObjectURL(file));
+  const selectFile = async (file?: File) => {
+    if (!file) return;
+    const supportedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'];
+    if (!supportedTypes.includes(file.type)) {
+      setAvatarUploadError('Elige una imagen JPG, PNG, WebP, GIF o HEIC.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setAvatarUploadError('La imagen debe pesar 8 MB o menos.');
+      return;
+    }
+    const existingAvatar = profile.data?.avatarUrl ?? null;
+    const localPreview = URL.createObjectURL(file);
+    setPreview(localPreview);
+    setAvatarUploadError('');
+    setSaved(false);
+    setUploadingAvatar(true);
+    try {
+      const image = await readImageAsDataUrl(file);
+      uploadImage.mutate({ data: { image } }, {
+        onSuccess: (result) => {
+          setDraft((current) => ({ ...current, avatarUrl: result.url }));
+          setPreview(result.url);
+          setUploadingAvatar(false);
+          URL.revokeObjectURL(localPreview);
+        },
+        onError: () => {
+          setDraft((current) => ({ ...current, avatarUrl: existingAvatar }));
+          setPreview(existingAvatar ?? '');
+          setAvatarUploadError('No pudimos subir la imagen. Inténtalo de nuevo.');
+          setUploadingAvatar(false);
+          URL.revokeObjectURL(localPreview);
+        },
+      });
+    } catch {
+      setDraft((current) => ({ ...current, avatarUrl: existingAvatar }));
+      setPreview(existingAvatar ?? '');
+      setAvatarUploadError('No pudimos leer la imagen. Elige otro archivo.');
+      setUploadingAvatar(false);
+      URL.revokeObjectURL(localPreview);
+    }
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    saveProfile.mutate({ data: { ...draft, email: clerkEmail || profile.data?.email || draft.email, avatarUrl: profile.data?.avatarUrl ?? null } }, { onSuccess: () => { setSaved(true); sessionStorage.removeItem('l4_registration_consent'); queryClient.invalidateQueries({ queryKey: ['/api/l4/profile'] }); } });
+    if (uploadingAvatar) return;
+    saveProfile.mutate({ data: { ...draft, email: clerkEmail || profile.data?.email || draft.email, avatarUrl: draft.avatarUrl ?? profile.data?.avatarUrl ?? null } }, { onSuccess: () => { setSaved(true); sessionStorage.removeItem('l4_registration_consent'); queryClient.invalidateQueries({ queryKey: ['/api/l4/profile'] }); } });
   };
   return <SiteShell><section className="mx-auto max-w-4xl px-5 py-12 md:py-16"><PageHeading eyebrow="Tu espacio" title={profile.data ? 'Mi perfil y tienda' : 'Completa tu perfil'} subtitle="Cuéntales a tus vecinos quién eres y qué compartes." />{profile.isLoading || !clerkLoaded || !initialized ? <LoadingPanel /> : !profile.data && !user ? <StatePanel title="No pudimos encontrar tu cuenta." detail="Inicia sesión para crear o actualizar tu perfil." retry={() => profile.refetch()} /> : <form onSubmit={submit} className="grid gap-7 rounded-[1.75rem] border border-border bg-card p-6 sm:grid-cols-[180px_1fr] sm:p-9" data-testid="form-profile">
     {!profile.data && <div className="sm:col-span-2 rounded-xl bg-[#f5f3e8] px-4 py-3 text-sm leading-5 text-[#596a5a]" data-testid="text-first-profile-onboarding">Tu cuenta ya está creada. Completa estos datos para empezar a comprar y vender en Laureles 4.</div>}
-    <div><div className="relative mx-auto h-36 w-36 overflow-hidden rounded-[2rem] bg-[#eaf4df] sm:mx-0">{preview ? <img src={preview} alt="Vista previa temporal de la foto de perfil" className="h-full w-full object-cover" data-testid="img-profile-preview" /> : profile.data?.avatarUrl ? <img src={profile.data.avatarUrl} alt="Perfil" className="h-full w-full object-cover" data-testid="img-profile-avatar" /> : <div className="flex h-full items-center justify-center font-serif text-5xl font-semibold text-[#54713f]" data-testid="text-profile-initial">{(draft.displayName || 'L').slice(0, 1).toUpperCase()}</div>}</div><input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => selectFile(e.target.files?.[0])} data-testid="input-avatar-file" /><button type="button" onClick={() => fileRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); selectFile(e.dataTransfer.files[0]); }} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#9fb883] px-3 py-2.5 text-xs font-semibold text-[#52743a]" data-testid="button-upload-avatar"><Upload size={14} />Elegir o arrastrar una foto</button><p className="mt-2 text-[11px] leading-4 text-muted-foreground" data-testid="text-photo-storage-note">Solo vista previa. No hay almacenamiento persistente disponible; la imagen no se guardará.</p></div>
-    <div className="space-y-4"><p className="text-xs text-muted-foreground" data-testid="text-profile-email">Correo de tu cuenta: {clerkEmail || profile.data?.email || draft.email}</p><Field label="Tu nombre" value={draft.displayName} onChange={(value) => setDraft({ ...draft, displayName: value })} testId="input-profile-name" required /><Field label="Nombre de tu tienda" value={draft.shopName} onChange={(value) => setDraft({ ...draft, shopName: value })} testId="input-profile-shop" required /><Field label="Teléfono" value={draft.phone} onChange={(value) => setDraft({ ...draft, phone: value })} testId="input-profile-phone" required /><label className="flex items-start gap-3 text-sm"><input checked={draft.acceptedTerms} onChange={(e) => acceptConsent('acceptedTerms', e.target.checked)} type="checkbox" className="mt-0.5 accent-[#6f9f38]" data-testid="input-profile-terms" /><span>Acepto los términos de la comunidad L4.</span></label><label className="flex items-start gap-3 text-sm"><input checked={draft.isAdult} onChange={(e) => acceptConsent('isAdult', e.target.checked)} type="checkbox" className="mt-0.5 accent-[#6f9f38]" data-testid="input-profile-adult" /><span>Confirmo que tengo 18 años o más.</span></label><div className="flex flex-wrap items-center gap-3 pt-2"><button disabled={saveProfile.isPending || !draft.acceptedTerms || !draft.isAdult || !draft.displayName.trim() || !draft.shopName.trim() || draft.phone.trim().length < 6} className="rounded-full bg-[#2d4a67] px-6 py-3 text-sm font-bold text-white disabled:opacity-50" data-testid="button-save-profile">{saveProfile.isPending ? 'Guardando…' : profile.data ? 'Guardar perfil' : 'Completar perfil'}</button>{saved && <span className="flex items-center gap-1 text-sm font-medium text-[#52743a]" role="status" data-testid="status-profile-saved"><Check size={15} />Cambios guardados</span>}{saveProfile.isError && <span className="text-sm text-destructive" role="alert" data-testid="status-profile-error">No pudimos guardar tu perfil. Inténtalo de nuevo.</span>}</div></div>
+    <div>
+      <div className="relative mx-auto h-36 w-36 overflow-hidden rounded-[2rem] bg-[#eaf4df] sm:mx-0">
+        {preview ? <img src={preview} alt="Foto de perfil" className="h-full w-full object-cover" data-testid="img-profile-preview" /> : profile.data?.avatarUrl ? <img src={profile.data.avatarUrl} alt="Perfil" className="h-full w-full object-cover" data-testid="img-profile-avatar" /> : <div className="flex h-full items-center justify-center font-serif text-5xl font-semibold text-[#54713f]" data-testid="text-profile-initial">{(draft.displayName || 'L').slice(0, 1).toUpperCase()}</div>}
+      </div>
+      <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif" disabled={uploadingAvatar} className="hidden" onChange={(e) => { selectFile(e.target.files?.[0]); e.currentTarget.value = ''; }} data-testid="input-avatar-file" />
+      <button type="button" disabled={uploadingAvatar} onClick={() => fileRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); selectFile(e.dataTransfer.files[0]); }} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#9fb883] px-3 py-2.5 text-xs font-semibold text-[#52743a] disabled:opacity-50" data-testid="button-upload-avatar"><Upload size={14} />{uploadingAvatar ? 'Subiendo imagen…' : 'Elegir o arrastrar una foto'}</button>
+      <p className={`mt-2 text-[11px] leading-4 ${avatarUploadError ? 'text-destructive' : 'text-muted-foreground'}`} role={avatarUploadError ? 'alert' : 'status'} data-testid="text-photo-storage-note">{uploadingAvatar ? 'Subiendo imagen a Cloudinary…' : avatarUploadError || (draft.avatarUrl ? 'Imagen guardada en Cloudinary.' : 'Al elegir una foto se subirá de forma segura.')}</p>
+    </div>
+    <div className="space-y-4"><p className="text-xs text-muted-foreground" data-testid="text-profile-email">Correo de tu cuenta: {clerkEmail || profile.data?.email || draft.email}</p><Field label="Tu nombre" value={draft.displayName} onChange={(value) => setDraft({ ...draft, displayName: value })} testId="input-profile-name" required /><Field label="Nombre de tu tienda" value={draft.shopName} onChange={(value) => setDraft({ ...draft, shopName: value })} testId="input-profile-shop" required /><Field label="Teléfono" value={draft.phone} onChange={(value) => setDraft({ ...draft, phone: value })} testId="input-profile-phone" required /><label className="flex items-start gap-3 text-sm"><input checked={draft.acceptedTerms} onChange={(e) => acceptConsent('acceptedTerms', e.target.checked)} type="checkbox" className="mt-0.5 accent-[#6f9f38]" data-testid="input-profile-terms" /><span>Acepto los términos de la comunidad L4.</span></label><label className="flex items-start gap-3 text-sm"><input checked={draft.isAdult} onChange={(e) => acceptConsent('isAdult', e.target.checked)} type="checkbox" className="mt-0.5 accent-[#6f9f38]" data-testid="input-profile-adult" /><span>Confirmo que tengo 18 años o más.</span></label><div className="flex flex-wrap items-center gap-3 pt-2"><button disabled={saveProfile.isPending || uploadingAvatar || !draft.acceptedTerms || !draft.isAdult || !draft.displayName.trim() || !draft.shopName.trim() || draft.phone.trim().length < 6} className="rounded-full bg-[#2d4a67] px-6 py-3 text-sm font-bold text-white disabled:opacity-50" data-testid="button-save-profile">{uploadingAvatar ? 'Subiendo imagen…' : saveProfile.isPending ? 'Guardando…' : profile.data ? 'Guardar perfil' : 'Completar perfil'}</button>{saved && <span className="flex items-center gap-1 text-sm font-medium text-[#52743a]" role="status" data-testid="status-profile-saved"><Check size={15} />Cambios guardados</span>}{saveProfile.isError && <span className="text-sm text-destructive" role="alert" data-testid="status-profile-error">No pudimos guardar tu perfil. Inténtalo de nuevo.</span>}</div></div>
   </form>}</section></SiteShell>;
 }
 
@@ -294,20 +345,25 @@ export function SellerListingsPage() {
   const categories = useListCategories();
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
+  const uploadImage = useUploadImage();
   const deleteProduct = useDeleteProduct();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<ProductInput>({ title: '', description: '', price: 1, categoryId: '' });
   const [editingId, setEditingId] = useState('');
   const [photoPreview, setPhotoPreview] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoUploadError, setPhotoUploadError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const mine = (products.data ?? []).filter((product) => product.sellerId === profile.data?.id);
   const reset = () => {
     setDraft({ title: '', description: '', price: 1, categoryId: '' });
     setEditingId('');
     setPhotoPreview('');
+    setPhotoUploadError('');
   };
   const save = (event: FormEvent) => {
     event.preventDefault();
+    if (uploadingPhoto) return;
     const data: ProductInput = { ...draft, price: Number(draft.price), imageUrl: draft.imageUrl ?? null };
     const onSuccess = () => {
       reset();
@@ -322,9 +378,48 @@ export function SellerListingsPage() {
     setEditingId(productId);
     setDraft({ title: product.title, description: product.description, price: product.price, categoryId: product.categoryId, imageUrl: product.imageUrl });
     setPhotoPreview(product.imageUrl ?? '');
+    setPhotoUploadError('');
   };
-  const selectPhoto = (file?: File) => {
-    if (file?.type.startsWith('image/')) setPhotoPreview(URL.createObjectURL(file));
+  const selectPhoto = async (file?: File) => {
+    if (!file || uploadingPhoto) return;
+    const supportedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'];
+    if (!supportedTypes.includes(file.type)) {
+      setPhotoUploadError('Elige una imagen JPG, PNG, WebP, GIF o HEIC.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setPhotoUploadError('La imagen debe pesar 8 MB o menos.');
+      return;
+    }
+    const existingImage = draft.imageUrl ?? null;
+    const localPreview = URL.createObjectURL(file);
+    setPhotoPreview(localPreview);
+    setPhotoUploadError('');
+    setUploadingPhoto(true);
+    try {
+      const image = await readImageAsDataUrl(file);
+      uploadImage.mutate({ data: { image } }, {
+        onSuccess: (result) => {
+          setDraft((current) => ({ ...current, imageUrl: result.url }));
+          setPhotoPreview(result.url);
+          setUploadingPhoto(false);
+          URL.revokeObjectURL(localPreview);
+        },
+        onError: () => {
+          setDraft((current) => ({ ...current, imageUrl: existingImage }));
+          setPhotoPreview(existingImage ?? '');
+          setPhotoUploadError('No pudimos subir la imagen. Inténtalo de nuevo.');
+          setUploadingPhoto(false);
+          URL.revokeObjectURL(localPreview);
+        },
+      });
+    } catch {
+      setDraft((current) => ({ ...current, imageUrl: existingImage }));
+      setPhotoPreview(existingImage ?? '');
+      setPhotoUploadError('No pudimos leer la imagen. Elige otro archivo.');
+      setUploadingPhoto(false);
+      URL.revokeObjectURL(localPreview);
+    }
   };
   return <SiteShell><section className="mx-auto max-w-5xl px-5 py-12 md:py-16">
     <PageHeading eyebrow="Tu estante" title="Administrar avisos" subtitle="Publica algo nuevo, mejora un aviso o retíralo del mercado." />
@@ -336,11 +431,11 @@ export function SellerListingsPage() {
           <label className="block text-sm font-semibold text-[#29445f]">Descripción<textarea value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} maxLength={2000} rows={4} className="mt-2 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm font-normal" data-testid="input-listing-description" /></label>
           <label className="block text-sm font-semibold text-[#29445f]">Precio (S/)<input required type="number" min="0.01" step="0.01" value={draft.price} onChange={(event) => setDraft({ ...draft, price: Number(event.target.value) })} className="mt-2 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm font-normal" data-testid="input-listing-price" /></label>
           <label className="block text-sm font-semibold text-[#29445f]">Categoría<select required value={draft.categoryId} onChange={(event) => setDraft({ ...draft, categoryId: event.target.value })} className="mt-2 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm font-normal" data-testid="select-listing-category"><option value="">Elige una categoría</option>{(categories.data ?? []).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(event) => selectPhoto(event.target.files?.[0])} data-testid="input-listing-photo" />
-          <button type="button" onClick={() => fileRef.current?.click()} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); selectPhoto(event.dataTransfer.files[0]); }} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#9fb883] px-4 py-3 text-xs font-semibold text-[#52743a]" data-testid="button-listing-photo"><Upload size={15} />Elegir o arrastrar una foto</button>
-          {photoPreview && <img src={photoPreview} alt="Vista previa temporal del aviso" className="h-24 w-24 rounded-xl object-cover" data-testid="img-listing-preview" />}
-          <p className="text-xs leading-5 text-muted-foreground" data-testid="text-listing-storage-note">Solo vista previa. No hay almacenamiento persistente disponible; la imagen no se guardará.</p>
-          <div className="flex gap-2"><button disabled={!draft.categoryId || createProduct.isPending || updateProduct.isPending} className="rounded-full bg-[#2d4a67] px-5 py-3 text-sm font-bold text-white disabled:opacity-45" data-testid="button-save-listing">{createProduct.isPending || updateProduct.isPending ? 'Guardando…' : editingId ? 'Guardar aviso' : 'Publicar aviso'}</button>{editingId && <button type="button" onClick={reset} className="rounded-full border border-border px-4 py-3 text-sm" data-testid="button-cancel-listing">Cancelar</button>}</div>
+          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif" disabled={uploadingPhoto} className="hidden" onChange={(event) => { selectPhoto(event.target.files?.[0]); event.currentTarget.value = ''; }} data-testid="input-listing-photo" />
+          <button type="button" disabled={uploadingPhoto} onClick={() => fileRef.current?.click()} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); selectPhoto(event.dataTransfer.files[0]); }} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#9fb883] px-4 py-3 text-xs font-semibold text-[#52743a] disabled:opacity-50" data-testid="button-listing-photo"><Upload size={15} />{uploadingPhoto ? 'Subiendo imagen…' : 'Elegir o arrastrar una foto'}</button>
+          {photoPreview && <img src={photoPreview} alt="Foto del aviso" className="h-24 w-24 rounded-xl object-cover" data-testid="img-listing-preview" />}
+          <p className={`text-xs leading-5 ${photoUploadError ? 'text-destructive' : 'text-muted-foreground'}`} role={photoUploadError ? 'alert' : 'status'} data-testid="text-listing-storage-note">{uploadingPhoto ? 'Subiendo imagen a Cloudinary…' : photoUploadError || (draft.imageUrl ? 'Imagen guardada en Cloudinary.' : 'Al elegir una foto se subirá de forma segura.')}</p>
+          <div className="flex gap-2"><button disabled={!draft.categoryId || uploadingPhoto || createProduct.isPending || updateProduct.isPending} className="rounded-full bg-[#2d4a67] px-5 py-3 text-sm font-bold text-white disabled:opacity-45" data-testid="button-save-listing">{uploadingPhoto ? 'Subiendo imagen…' : createProduct.isPending || updateProduct.isPending ? 'Guardando…' : editingId ? 'Guardar aviso' : 'Publicar aviso'}</button>{editingId && <button type="button" onClick={reset} className="rounded-full border border-border px-4 py-3 text-sm" data-testid="button-cancel-listing">Cancelar</button>}</div>
         </div>
       </form>
       <div className="space-y-3">

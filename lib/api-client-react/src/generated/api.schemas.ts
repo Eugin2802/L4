@@ -50,6 +50,18 @@ export interface ProfileInput {
   isAdult: boolean;
 }
 
+export interface UploadImageInput {
+  /**
+     * @maxLength 11200000
+     * @pattern ^data:image/(jpeg|png|webp|gif|heic|heif);base64,[A-Za-z0-9+/]+=*$
+     */
+  image: string;
+}
+
+export interface ImageUploadResult {
+  url: string;
+}
+
 export interface AdminLoginInput {
   /**
      * @minLength 1

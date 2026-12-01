@@ -37,6 +37,7 @@ app.use(cors({
   origin: "https://l4-teal.vercel.app",
   credentials: true
 }));
+app.use("/api/l4/upload", express.json({ limit: "12mb" }));
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(

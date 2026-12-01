@@ -13,7 +13,9 @@ import { AdminPage, OrdersPage, ProfilePage, RegistrationGate, SellerListingsPag
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { Redirect } from 'wouter';
 
-const apiUrl = import.meta.env.VITE_API_URL || 'https://l4-condominio-api.onrender.com';
+const apiUrl = import.meta.env.DEV
+? ''
+: import.meta.env.VITE_API_URL || 'https://l4-condominio-api.onrender.com';
 setBaseUrl(apiUrl);
 const queryClient = new QueryClient();
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');

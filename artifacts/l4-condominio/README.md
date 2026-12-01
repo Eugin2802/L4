@@ -23,13 +23,14 @@ Se requiere Node.js, pnpm y PostgreSQL. Desde la raíz del proyecto:
 - `L4_ADMIN_PASSWORD`: clave privada para el panel de administración.
 - `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` y `VITE_CLERK_PUBLISHABLE_KEY`: autenticación con Clerk.
 - `L4_SPREADSHEET_ID`: ID de la hoja de registros de residentes.
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`: conexión para guardar fotos de perfil y productos.
 - `VITE_CLERK_PROXY_URL`: solo si la instalación de Clerk requiere una URL de proxy.
 
 Configura estos valores en un gestor de secretos; nunca los subas al repositorio.
 
 ## Límites actuales
 
-- Las fotos de perfil y de productos muestran una vista previa, pero todavía no se guardan de forma persistente. Los comprobantes se envían directamente por WhatsApp al contacto correspondiente y no se almacenan en L4.
+- Las fotos de perfil y de productos se suben a Cloudinary; cada archivo puede pesar hasta 8 MB. Los comprobantes se envían directamente por WhatsApp y no se almacenan en L4.
 - El registro en Google Sheets usa el conector de Google de Replit. Para ejecutar este código fuera de Replit, hay que reemplazar ese adaptador por credenciales y acceso propios de Google Sheets.
 - Los reportes, pedidos y solicitudes se actualizan dentro de la aplicación mientras la pantalla correspondiente está abierta; este paquete no configura avisos por correo ni notificaciones push.
 - El reporte de ventas se descarga como CSV compatible con Excel.

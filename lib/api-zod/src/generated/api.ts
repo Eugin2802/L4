@@ -71,6 +71,24 @@ export const SaveProfileResponse = zod.object({
 
 
 /**
+ * @summary Upload a resident image to Cloudinary
+ */
+export const uploadImageBodyImageMax = 11200000;
+
+
+export const uploadImageBodyImageRegExp = new RegExp('^data:image/(jpeg|png|webp|gif|heic|heif);base64,[A-Za-z0-9+/]+=*$');
+
+
+export const UploadImageBody = zod.object({
+  "image": zod.string().max(uploadImageBodyImageMax).regex(uploadImageBodyImageRegExp)
+})
+
+export const UploadImageResponse = zod.object({
+  "url": zod.string().url()
+})
+
+
+/**
  * @summary Start an administrator session
  */
 export const adminLoginBodyPasswordMax = 256;

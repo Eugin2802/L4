@@ -10,7 +10,9 @@
   },
   "private": true,
   "dependencies": {
-    "@replit/connectors-sdk": "^0.4.3"
+    "@clerk/shared": "^4.40.0",
+    "@replit/connectors-sdk": "^0.4.3",
+    "cloudinary": "^2.11.0"
   },
   "devDependencies": {
     "prettier": "^3.9.6",
