@@ -788,14 +788,22 @@ export const GetSellerOverviewResponse = zod.object({
   "price": zod.number(),
   "categoryId": zod.string(),
   "categoryName": zod.string(),
-  "imageUrl": zod.string().nullish(),
+  "imageUrl": zod.string().nullable(),
   "featured": zod.boolean(),
-  "featuredUntil": zod.string().nullish(),
+  "featuredUntil": zod.string().nullable(),
   "averageRating": zod.number(),
   "reviewCount": zod.number().int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "unitsSold": zod.number().int(),
+  "revenue": zod.number()
 })),
-  "frequentBuyers": zod.array(zod.string()),
+  "frequentBuyers": zod.array(zod.object({
+  "buyerName": zod.string(),
+  "tower": zod.string(),
+  "apartment": zod.string(),
+  "orderCount": zod.number().int(),
+  "totalSpent": zod.number()
+})),
   "orderCount": zod.number().int(),
   "totalSales": zod.number()
 })

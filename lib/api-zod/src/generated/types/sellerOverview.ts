@@ -5,13 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { FrequentBuyer } from './frequentBuyer';
 import type { MonthlySales } from './monthlySales';
-import type { Product } from './product';
+import type { SellerTopProduct } from './sellerTopProduct';
 
 export interface SellerOverview {
   monthlySales: MonthlySales[];
-  topProducts: Product[];
-  frequentBuyers: string[];
+  topProducts: SellerTopProduct[];
+  frequentBuyers: FrequentBuyer[];
   orderCount: number;
   totalSales: number;
 }

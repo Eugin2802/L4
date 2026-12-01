@@ -665,6 +665,28 @@ components:
         categoryId: { type: string }
         imageUrl: { type: ["string", "null"] }
       required: [title, description, price, categoryId]
+    SellerTopProduct:
+      type: object
+      properties:
+        id: { type: string }
+        sellerId: { type: string }
+        sellerName: { type: string }
+        sellerPhone: { type: ["string", "null"] }
+        shopName: { type: string }
+        title: { type: string }
+        description: { type: string }
+        price: { type: number }
+        categoryId: { type: string }
+        categoryName: { type: string }
+        imageUrl: { type: ["string", "null"] }
+        featured: { type: boolean }
+        featuredUntil: { type: ["string", "null"] }
+        averageRating: { type: number }
+        reviewCount: { type: integer }
+        createdAt: { type: string }
+        unitsSold: { type: integer }
+        revenue: { type: number }
+      required: [id, sellerId, sellerName, sellerPhone, shopName, title, description, price, categoryId, categoryName, imageUrl, featured, featuredUntil, averageRating, reviewCount, createdAt, unitsSold, revenue]
     OrderLineInput:
       type: object
       properties:
@@ -834,6 +856,15 @@ components:
         sales: { type: number }
         orderCount: { type: integer }
       required: [month, sales, orderCount]
+    FrequentBuyer:
+      type: object
+      properties:
+        buyerName: { type: string }
+        tower: { type: string }
+        apartment: { type: string }
+        orderCount: { type: integer }
+        totalSpent: { type: number }
+      required: [buyerName, tower, apartment, orderCount, totalSpent]
     SellerOverview:
       type: object
       properties:
@@ -842,10 +873,10 @@ components:
           items: { $ref: "#/components/schemas/MonthlySales" }
         topProducts:
           type: array
-          items: { $ref: "#/components/schemas/Product" }
+          items: { $ref: "#/components/schemas/SellerTopProduct" }
         frequentBuyers:
           type: array
-          items: { type: string }
+          items: { $ref: "#/components/schemas/FrequentBuyer" }
         orderCount: { type: integer }
         totalSales: { type: number }
       required: [monthlySales, topProducts, frequentBuyers, orderCount, totalSales]

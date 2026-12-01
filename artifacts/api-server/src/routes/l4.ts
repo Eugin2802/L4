@@ -637,7 +637,7 @@ router.patch("/l4/orders/:orderId/status", signedIn, async (req, res) => {
   return res.json(mapOrder(saved.rows[0]));
 });
 
-router.post("/l4/orders/:orderId/confirm", signedIn, async (req, res) => {
+router.post("/l4/orders/:orderId/confirmation", signedIn, async (req, res) => {
   const profile = await activeProfile(req, res);
   if (!profile) return;
   const result = await pool.query<Row>(
@@ -925,30 +925,39 @@ router.get("/l4/seller/overview", signedIn, async (req, res) => {
        COUNT(o.id)::int AS order_count
      FROM generate_series(date_trunc('month', now()) - interval '5 months',
        date_trunc('month', now()), interval '1 month') AS months(month)
-     LEFT JOIN l4_orders o ON o.seller_id = $1 AND o.confirmed = true
+     LEFT JOIN l4_orders o ON o.seller_id = $1 AND o.status = 'delivered'
        AND date_trunc('month', o.created_at) = months.month
      GROUP BY months.month ORDER BY months.month`,
     [profile.id],
   );
   const productsSold = await pool.query<Row>(
-    `SELECT item->>'productId' AS product_id, SUM((item->>'quantity')::int)::int AS units
+    `SELECT item->>'productId' AS product_id,
+        SUM((item->>'quantity')::int)::int AS units_sold,
+        SUM((item->>'quantity')::int * (item->>'unitPrice')::numeric)::float AS revenue
      FROM l4_orders o CROSS JOIN LATERAL jsonb_array_elements(o.items) AS item
-     WHERE o.seller_id = $1 AND o.confirmed = true
-     GROUP BY item->>'productId' ORDER BY units DESC LIMIT 5`,
+      WHERE o.seller_id = $1 AND o.status = 'delivered'
+      GROUP BY item->>'productId' ORDER BY units_sold DESC, revenue DESC LIMIT 5`,
     [profile.id],
   );
   const topProducts = await Promise.all(productsSold.rows.map(async (row) => {
     const found = await productRows("AND p.id = $1", [row.product_id], "newest");
-    return found[0] ? mapProduct(found[0]) : null;
+    return found[0] ? {
+      ...mapProduct(found[0]),
+      unitsSold: Number(row.units_sold),
+      revenue: Number(row.revenue),
+    } : null;
   }));
   const buyers = await pool.query<Row>(
-    `SELECT buyer_name FROM l4_orders WHERE seller_id = $1 AND confirmed = true
-     GROUP BY buyer_name ORDER BY COUNT(*) DESC LIMIT 5`,
+    `SELECT buyer_name, tower, apartment, COUNT(*)::int AS order_count,
+        COALESCE(SUM(total), 0)::float AS total_spent
+      FROM l4_orders WHERE seller_id = $1 AND status = 'delivered'
+      GROUP BY buyer_id, buyer_name, tower, apartment
+      ORDER BY order_count DESC, total_spent DESC, buyer_name ASC LIMIT 5`,
     [profile.id],
   );
   const total = await pool.query<Row>(
     `SELECT COUNT(*)::int AS order_count, COALESCE(SUM(total), 0)::float AS sales
-     FROM l4_orders WHERE seller_id = $1 AND confirmed = true`,
+      FROM l4_orders WHERE seller_id = $1 AND status = 'delivered'`,
     [profile.id],
   );
   return res.json({
@@ -958,7 +967,13 @@ router.get("/l4/seller/overview", signedIn, async (req, res) => {
       orderCount: Number(row.order_count),
     })),
     topProducts: topProducts.filter(Boolean),
-    frequentBuyers: buyers.rows.map((row) => String(row.buyer_name)),
+     frequentBuyers: buyers.rows.map((row) => ({
+       buyerName: String(row.buyer_name),
+       tower: String(row.tower),
+       apartment: String(row.apartment),
+       orderCount: Number(row.order_count),
+       totalSpent: Number(row.total_spent),
+     })),
     orderCount: Number(total.rows[0].order_count),
     totalSales: Number(total.rows[0].sales),
   });

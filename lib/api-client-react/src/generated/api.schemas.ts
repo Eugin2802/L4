@@ -120,6 +120,30 @@ export interface ProductInput {
   imageUrl?: string | null;
 }
 
+export interface SellerTopProduct {
+  id: string;
+  sellerId: string;
+  sellerName: string;
+  /** @nullable */
+  sellerPhone: string | null;
+  shopName: string;
+  title: string;
+  description: string;
+  price: number;
+  categoryId: string;
+  categoryName: string;
+  /** @nullable */
+  imageUrl: string | null;
+  featured: boolean;
+  /** @nullable */
+  featuredUntil: string | null;
+  averageRating: number;
+  reviewCount: number;
+  createdAt: string;
+  unitsSold: number;
+  revenue: number;
+}
+
 export interface OrderLineInput {
   productId: string;
   /** @minimum 1 */
@@ -310,10 +334,18 @@ export interface MonthlySales {
   orderCount: number;
 }
 
+export interface FrequentBuyer {
+  buyerName: string;
+  tower: string;
+  apartment: string;
+  orderCount: number;
+  totalSpent: number;
+}
+
 export interface SellerOverview {
   monthlySales: MonthlySales[];
-  topProducts: Product[];
-  frequentBuyers: string[];
+  topProducts: SellerTopProduct[];
+  frequentBuyers: FrequentBuyer[];
   orderCount: number;
   totalSales: number;
 }
