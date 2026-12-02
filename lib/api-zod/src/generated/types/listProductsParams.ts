@@ -10,4 +10,5 @@ import type { ListProductsSort } from './listProductsSort';
 export type ListProductsParams = {
 categoryId?: string;
 sort?: ListProductsSort;
+includeInactive?: boolean;
 };

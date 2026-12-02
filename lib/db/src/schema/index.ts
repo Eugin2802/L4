@@ -20,6 +20,7 @@ export const profiles = pgTable("l4_profiles", {
   isAdult: boolean("is_adult").notNull().default(false),
   isBlocked: boolean("is_blocked").notNull().default(false),
   isAdmin: boolean("is_admin").notNull().default(false),
+  isOpen: boolean("is_open").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -36,6 +37,7 @@ export const products = pgTable("l4_products", {
   description: text("description").notNull().default(""),
   price: numeric("price", { precision: 10, scale: 2 }).notNull(),
   imageUrl: text("image_url"),
+  isActive: boolean("is_active").notNull().default(true),
   featured: boolean("featured").notNull().default(false),
   featuredUntil: timestamp("featured_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

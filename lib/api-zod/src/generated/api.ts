@@ -29,6 +29,7 @@ export const GetProfileResponse = zod.object({
   "avatarUrl": zod.string().nullish(),
   "isBlocked": zod.boolean(),
   "isAdmin": zod.boolean(),
+  "isOpen": zod.boolean(),
   "createdAt": zod.string()
 })
 
@@ -66,6 +67,7 @@ export const SaveProfileResponse = zod.object({
   "avatarUrl": zod.string().nullish(),
   "isBlocked": zod.boolean(),
   "isAdmin": zod.boolean(),
+  "isOpen": zod.boolean(),
   "createdAt": zod.string()
 })
 
@@ -110,7 +112,8 @@ export const AdminLoginResponse = zod.object({
  */
 export const ListProductsQueryParams = zod.object({
   "categoryId": zod.coerce.string().optional(),
-  "sort": zod.enum(['featured', 'rating', 'newest']).optional()
+  "sort": zod.enum(['featured', 'rating', 'newest']).optional(),
+  "includeInactive": zod.coerce.boolean().optional()
 })
 
 export const ListProductsResponseItem = zod.object({
@@ -125,6 +128,8 @@ export const ListProductsResponseItem = zod.object({
   "categoryId": zod.string(),
   "categoryName": zod.string(),
   "imageUrl": zod.string().nullish(),
+  "isActive": zod.boolean(),
+  "sellerIsOpen": zod.boolean(),
   "featured": zod.boolean(),
   "featuredUntil": zod.string().nullish(),
   "averageRating": zod.number(),
@@ -166,6 +171,8 @@ export const CreateProductResponse = zod.object({
   "categoryId": zod.string(),
   "categoryName": zod.string(),
   "imageUrl": zod.string().nullish(),
+  "isActive": zod.boolean(),
+  "sellerIsOpen": zod.boolean(),
   "featured": zod.boolean(),
   "featuredUntil": zod.string().nullish(),
   "averageRating": zod.number(),
@@ -210,6 +217,41 @@ export const UpdateProductResponse = zod.object({
   "categoryId": zod.string(),
   "categoryName": zod.string(),
   "imageUrl": zod.string().nullish(),
+  "isActive": zod.boolean(),
+  "sellerIsOpen": zod.boolean(),
+  "featured": zod.boolean(),
+  "featuredUntil": zod.string().nullish(),
+  "averageRating": zod.number(),
+  "reviewCount": zod.number().int(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Show or pause an owned product in the public market
+ */
+export const UpdateProductAvailabilityParams = zod.object({
+  "productId": zod.coerce.string()
+})
+
+export const UpdateProductAvailabilityBody = zod.object({
+  "isActive": zod.boolean()
+})
+
+export const UpdateProductAvailabilityResponse = zod.object({
+  "id": zod.string(),
+  "sellerId": zod.string(),
+  "sellerName": zod.string(),
+  "sellerPhone": zod.string().nullable(),
+  "shopName": zod.string(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "price": zod.number(),
+  "categoryId": zod.string(),
+  "categoryName": zod.string(),
+  "imageUrl": zod.string().nullish(),
+  "isActive": zod.boolean(),
+  "sellerIsOpen": zod.boolean(),
   "featured": zod.boolean(),
   "featuredUntil": zod.string().nullish(),
   "averageRating": zod.number(),
@@ -544,6 +586,8 @@ export const ListFavoritesResponseItem = zod.object({
   "categoryId": zod.string(),
   "categoryName": zod.string(),
   "imageUrl": zod.string().nullish(),
+  "isActive": zod.boolean(),
+  "sellerIsOpen": zod.boolean(),
   "featured": zod.boolean(),
   "featuredUntil": zod.string().nullish(),
   "averageRating": zod.number(),
@@ -668,6 +712,7 @@ export const ListUsersResponseItem = zod.object({
   "avatarUrl": zod.string().nullish(),
   "isBlocked": zod.boolean(),
   "isAdmin": zod.boolean(),
+  "isOpen": zod.boolean(),
   "createdAt": zod.string()
 })
 export const ListUsersResponse = zod.array(ListUsersResponseItem)
@@ -693,6 +738,7 @@ export const BlockUserResponse = zod.object({
   "avatarUrl": zod.string().nullish(),
   "isBlocked": zod.boolean(),
   "isAdmin": zod.boolean(),
+  "isOpen": zod.boolean(),
   "createdAt": zod.string()
 })
 
@@ -720,6 +766,8 @@ export const SetProductFeaturedResponse = zod.object({
   "categoryId": zod.string(),
   "categoryName": zod.string(),
   "imageUrl": zod.string().nullish(),
+  "isActive": zod.boolean(),
+  "sellerIsOpen": zod.boolean(),
   "featured": zod.boolean(),
   "featuredUntil": zod.string().nullish(),
   "averageRating": zod.number(),
@@ -855,6 +903,27 @@ export const GetSellerOverviewResponse = zod.object({
 })),
   "orderCount": zod.number().int(),
   "totalSales": zod.number()
+})
+
+
+/**
+ * @summary Open or close the signed-in seller store
+ */
+export const UpdateSellerAvailabilityBody = zod.object({
+  "isOpen": zod.boolean()
+})
+
+export const UpdateSellerAvailabilityResponse = zod.object({
+  "id": zod.string(),
+  "email": zod.string(),
+  "displayName": zod.string(),
+  "shopName": zod.string(),
+  "phone": zod.string(),
+  "avatarUrl": zod.string().nullish(),
+  "isBlocked": zod.boolean(),
+  "isAdmin": zod.boolean(),
+  "isOpen": zod.boolean(),
+  "createdAt": zod.string()
 })
 
 

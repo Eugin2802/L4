@@ -24,6 +24,8 @@ import {
   UpdateCategoryBody,
   UpdateOrderStatusBody,
   UpdateProductBody,
+  UpdateProductAvailabilityBody,
+  UpdateSellerAvailabilityBody,
 } from "@workspace/api-zod";
 
 const router = Router();
@@ -103,8 +105,27 @@ function signedInOrAdmin(req: Request, res: Response, next: NextFunction): void 
 }
 
 async function profileFor(userId: string) {
+  await ensureAvailabilityColumns();
   const result = await pool.query<Row>("SELECT * FROM l4_profiles WHERE id = $1", [userId]);
   return result.rows[0];
+}
+
+let availabilityColumnsReady: Promise<void> | undefined;
+function ensureAvailabilityColumns(): Promise<void> {
+  if (!availabilityColumnsReady) {
+    availabilityColumnsReady = (async () => {
+      await pool.query(
+        "ALTER TABLE l4_profiles ADD COLUMN IF NOT EXISTS is_open BOOLEAN NOT NULL DEFAULT true",
+      );
+      await pool.query(
+        "ALTER TABLE l4_products ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true",
+      );
+    })().catch((cause) => {
+      availabilityColumnsReady = undefined;
+      throw cause;
+    });
+  }
+  return availabilityColumnsReady;
 }
 
 let notificationTableReady: Promise<void> | undefined;
@@ -199,6 +220,7 @@ function mapProfile(row: Row) {
     avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
     isBlocked: Boolean(row.is_blocked),
     isAdmin: Boolean(row.is_admin),
+    isOpen: Boolean(row.is_open),
     createdAt: dateString(row.created_at),
   };
 }
@@ -251,6 +273,7 @@ async function appendResident(row: {
 }
 
 async function productRows(where = "", params: unknown[] = [], sort = "newest") {
+  await ensureAvailabilityColumns();
   const orderBy = sort === "rating"
     ? "average_rating DESC, p.created_at DESC"
     : sort === "featured"
@@ -258,6 +281,7 @@ async function productRows(where = "", params: unknown[] = [], sort = "newest") 
       : "p.created_at DESC";
   const result = await pool.query<Row>(
     `SELECT p.*, c.name AS category_name, u.display_name AS seller_name, u.phone AS seller_phone, u.shop_name,
+      u.is_open AS seller_is_open,
       COALESCE(AVG(r.rating), 0)::float AS average_rating,
       COUNT(r.id)::int AS review_count,
       (p.featured AND p.featured_until > now()) AS active_featured
@@ -266,7 +290,7 @@ async function productRows(where = "", params: unknown[] = [], sort = "newest") 
      JOIN l4_profiles u ON u.id = p.seller_id
      LEFT JOIN l4_reviews r ON r.product_id = p.id
      WHERE u.is_blocked = false ${where}
-      GROUP BY p.id, c.name, u.display_name, u.phone, u.shop_name
+      GROUP BY p.id, c.name, u.display_name, u.phone, u.shop_name, u.is_open
      ORDER BY ${orderBy}`,
     params,
   );
@@ -286,6 +310,8 @@ function mapProduct(row: Row) {
     categoryId: String(row.category_id),
     categoryName: String(row.category_name),
     imageUrl: row.image_url ? String(row.image_url) : null,
+    isActive: Boolean(row.is_active),
+    sellerIsOpen: Boolean(row.seller_is_open),
     featured: Boolean(row.active_featured),
     featuredUntil: dateString(row.featured_until),
     averageRating: Number(row.average_rating ?? 0),
@@ -357,6 +383,18 @@ router.get("/l4/profile", signedIn, async (req, res) => {
   const profile = await profileFor(currentUser(req));
   if (!profile) return error(res, 404, "Completa el registro para usar L4.");
   return res.json(mapProfile(profile));
+});
+
+router.patch("/l4/seller/availability", signedIn, async (req, res) => {
+  const profile = await activeProfile(req, res);
+  if (!profile) return;
+  const parsed = UpdateSellerAvailabilityBody.safeParse(req.body);
+  if (!parsed.success) return error(res, 400, "Elige si tu tienda estará abierta o cerrada.");
+  const result = await pool.query<Row>(
+    "UPDATE l4_profiles SET is_open = $1 WHERE id = $2 RETURNING *",
+    [parsed.data.isOpen, profile.id],
+  );
+  return res.json(mapProfile(result.rows[0]));
 });
 
 router.get("/l4/notifications", signedInOrAdmin, async (req, res) => {
@@ -497,12 +535,26 @@ router.post("/l4/profile", signedIn, async (req, res) => {
 });
 
 router.get("/l4/products", async (req, res) => {
+  const includeInactive = req.query.includeInactive === "true";
+  let sellerId: string | null = null;
+  if (includeInactive) {
+    const userId = getAuth(req).userId;
+    if (!userId) return error(res, 401, "Inicia sesión para ver tus avisos pausados.");
+    const profile = await profileFor(userId);
+    if (!profile || profile.is_blocked) return error(res, 403, "No puedes administrar estos avisos.");
+    sellerId = String(profile.id);
+  }
   const categoryId = typeof req.query.categoryId === "string" ? req.query.categoryId : "";
   const sort = ["featured", "rating", "newest"].includes(String(req.query.sort))
     ? String(req.query.sort)
     : "featured";
-  const where = categoryId ? "AND p.category_id = $1" : "";
-  const rows = await productRows(where, categoryId ? [categoryId] : [], sort);
+  const conditions = [includeInactive ? "p.seller_id = $1" : "p.is_active = true"];
+  const params: unknown[] = includeInactive ? [sellerId] : [];
+  if (categoryId) {
+    params.push(categoryId);
+    conditions.push(`p.category_id = $${params.length}`);
+  }
+  const rows = await productRows(`AND ${conditions.join(" AND ")}`, params, sort);
   return res.json(rows.map(mapProduct));
 });
 
@@ -541,6 +593,21 @@ router.patch("/l4/products/:productId", signedIn, async (req, res) => {
   );
   if (!result.rowCount) return error(res, 404, "No encontramos ese producto en tu tienda.");
   const updated = await productRows("AND p.id = $1", [req.params.productId], "newest");
+  return res.json(mapProduct(updated[0]));
+});
+
+router.patch("/l4/products/:productId/availability", signedIn, async (req, res) => {
+  const profile = await activeProfile(req, res);
+  if (!profile) return;
+  const parsed = UpdateProductAvailabilityBody.safeParse(req.body);
+  if (!parsed.success) return error(res, 400, "Elige si el aviso estará activo o pausado.");
+  const result = await pool.query(
+    "UPDATE l4_products SET is_active = $1 WHERE id = $2 AND seller_id = $3",
+    [parsed.data.isActive, req.params.productId, profile.id],
+  );
+  if (!result.rowCount) return error(res, 404, "No encontramos ese producto en tu tienda.");
+  const updated = await productRows("AND p.id = $1", [req.params.productId], "newest");
+  if (!updated[0]) return error(res, 404, "No encontramos ese producto en tu tienda.");
   return res.json(mapProduct(updated[0]));
 });
 
@@ -698,13 +765,19 @@ router.post("/l4/orders", signedIn, async (req, res) => {
   const requested = parsed.data.items;
   const ids = [...new Set(requested.map((item) => item.productId))];
   const found = await pool.query<Row>(
-    `SELECT p.*, u.display_name AS seller_name
+    `SELECT p.*, u.display_name AS seller_name, u.is_open AS seller_is_open
      FROM l4_products p JOIN l4_profiles u ON u.id = p.seller_id
      WHERE p.id = ANY($1::text[]) AND u.is_blocked = false`,
     [ids],
   );
   if (found.rows.length !== ids.length || found.rows.some((product) => product.seller_id !== parsed.data.sellerId)) {
     return error(res, 400, "El carrito cambió. Vuelve a revisar los productos.");
+  }
+  if (found.rows.some((product) => !product.seller_is_open)) {
+    return error(res, 409, "Tienda cerrada por el momento.");
+  }
+  if (found.rows.some((product) => !product.is_active)) {
+    return error(res, 409, "Uno de los productos ya no está disponible.");
   }
   const byId = new Map(found.rows.map((product) => [String(product.id), product]));
   const orderItems = requested.map((item) => {

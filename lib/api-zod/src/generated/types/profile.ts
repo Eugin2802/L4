@@ -16,5 +16,6 @@ export interface Profile {
   avatarUrl?: string | null;
   isBlocked: boolean;
   isAdmin: boolean;
+  isOpen: boolean;
   createdAt: string;
 }

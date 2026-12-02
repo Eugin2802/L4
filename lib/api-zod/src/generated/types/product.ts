@@ -20,6 +20,8 @@ export interface Product {
   categoryName: string;
   /** @nullable */
   imageUrl?: string | null;
+  isActive: boolean;
+  sellerIsOpen: boolean;
   featured: boolean;
   /** @nullable */
   featuredUntil?: string | null;

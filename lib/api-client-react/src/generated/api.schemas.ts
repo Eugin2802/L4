@@ -24,6 +24,7 @@ export interface Profile {
   avatarUrl?: string | null;
   isBlocked: boolean;
   isAdmin: boolean;
+  isOpen: boolean;
   createdAt: string;
 }
 
@@ -48,6 +49,14 @@ export interface ProfileInput {
   avatarUrl?: string | null;
   acceptedTerms: boolean;
   isAdult: boolean;
+}
+
+export interface StoreAvailabilityInput {
+  isOpen: boolean;
+}
+
+export interface ProductAvailabilityInput {
+  isActive: boolean;
 }
 
 export interface UploadImageInput {
@@ -97,6 +106,8 @@ export interface Product {
   categoryName: string;
   /** @nullable */
   imageUrl?: string | null;
+  isActive: boolean;
+  sellerIsOpen: boolean;
   featured: boolean;
   /** @nullable */
   featuredUntil?: string | null;
@@ -376,6 +387,7 @@ export interface SellerOverview {
 export type ListProductsParams = {
 categoryId?: string;
 sort?: ListProductsSort;
+includeInactive?: boolean;
 };
 
 export type ListProductsSort = typeof ListProductsSort[keyof typeof ListProductsSort];

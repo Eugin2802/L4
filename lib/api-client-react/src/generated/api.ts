@@ -42,6 +42,7 @@ import type {
   OrderInput,
   OrderStatusInput,
   Product,
+  ProductAvailabilityInput,
   ProductInput,
   Profile,
   ProfileInput,
@@ -51,6 +52,7 @@ import type {
   Review,
   ReviewInput,
   SellerOverview,
+  StoreAvailabilityInput,
   UploadImageInput
 } from './api.schemas';
 
@@ -761,12 +763,101 @@ export const useUpdateProduct = <TError = ErrorType<unknown>,
       return useMutation(getUpdateProductMutationOptions(options));
     }
 
+export const getUpdateProductAvailabilityUrl = (productId: string,) => {
+
+
+
+
+  return `/api/l4/products/${productId}/availability`
+}
+
+/**
+ * @summary Show or pause an owned product in the public market
+ */
+export const updateProductAvailability = async (productId: string,
+    productAvailabilityInput: ProductAvailabilityInput, options?: Parameters<typeof customFetch>[1]): Promise<Product> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Product>(getUpdateProductAvailabilityUrl(productId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(productAvailabilityInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateProductAvailabilityMutationKey = () => ['updateProductAvailability'] as const;
+
+export const getUpdateProductAvailabilityMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateProductAvailability>>, TError,UpdateProductAvailabilityMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateProductAvailability>>, TError,UpdateProductAvailabilityMutationVariables, TContext> => {
+
+const mutationKey = getUpdateProductAvailabilityMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateProductAvailability>>, UpdateProductAvailabilityMutationVariables> = (props) => {
+          const {productId,data} = props ?? {};
+
+          return  updateProductAvailability(productId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateProductAvailabilityMutationResult = NonNullable<Awaited<ReturnType<typeof updateProductAvailability>>>
+    export type UpdateProductAvailabilityMutationBody = BodyType<ProductAvailabilityInput>
+    export type UpdateProductAvailabilityMutationError = ErrorType<unknown>
+    export type UpdateProductAvailabilityMutationVariables = {productId: string;data: BodyType<ProductAvailabilityInput>}
+
+    /**
+ * @summary Show or pause an owned product in the public market
+ */
+export const useUpdateProductAvailability = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateProductAvailability>>, TError,UpdateProductAvailabilityMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateProductAvailability>>,
+        TError,
+        UpdateProductAvailabilityMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateProductAvailabilityMutationOptions(options));
+    }
+
 export const getDeleteProductUrl = (productId: string,) => {
 
 
 
 
-  return `/api/l4/products/${productId}`
+  return `/api/l4/products/${productId}/availability`
 }
 
 /**
@@ -3200,4 +3291,92 @@ export function useGetSellerOverview<TData = Awaited<ReturnType<typeof getSeller
 
 
 
+
+export const getUpdateSellerAvailabilityUrl = () => {
+
+
+
+
+  return `/api/l4/seller/availability`
+}
+
+/**
+ * @summary Open or close the signed-in seller store
+ */
+export const updateSellerAvailability = async (storeAvailabilityInput: StoreAvailabilityInput, options?: Parameters<typeof customFetch>[1]): Promise<Profile> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Profile>(getUpdateSellerAvailabilityUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(storeAvailabilityInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateSellerAvailabilityMutationKey = () => ['updateSellerAvailability'] as const;
+
+export const getUpdateSellerAvailabilityMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSellerAvailability>>, TError,UpdateSellerAvailabilityMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateSellerAvailability>>, TError,UpdateSellerAvailabilityMutationVariables, TContext> => {
+
+const mutationKey = getUpdateSellerAvailabilityMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSellerAvailability>>, UpdateSellerAvailabilityMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateSellerAvailability(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateSellerAvailabilityMutationResult = NonNullable<Awaited<ReturnType<typeof updateSellerAvailability>>>
+    export type UpdateSellerAvailabilityMutationBody = BodyType<StoreAvailabilityInput>
+    export type UpdateSellerAvailabilityMutationError = ErrorType<unknown>
+    export type UpdateSellerAvailabilityMutationVariables = {data: BodyType<StoreAvailabilityInput>}
+
+    /**
+ * @summary Open or close the signed-in seller store
+ */
+export const useUpdateSellerAvailability = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSellerAvailability>>, TError,UpdateSellerAvailabilityMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateSellerAvailability>>,
+        TError,
+        UpdateSellerAvailabilityMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateSellerAvailabilityMutationOptions(options));
+    }
 

@@ -37,6 +37,8 @@ import {
   useSaveProfile,
   useDeleteProduct,
   useUpdateProduct,
+  useUpdateProductAvailability,
+  useUpdateSellerAvailability,
   useUpdateAdminSettings,
   useUpdateCategory,
   useUpdateOrderStatus,
@@ -46,6 +48,7 @@ import {
 } from '@workspace/api-client-react';
 import type { CategoryInput, FeaturedRequestInput, OrderStatusInputStatus, Product, ProductInput, ProfileInput, ReportResolutionInputStatus, Review } from '@workspace/api-client-react';
 import { PageHeading, SiteShell, StatePanel } from '@/components/site-shell';
+import { Switch } from '@/components/ui/switch';
 
 const fmtMoney = (value: number) => new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 2 }).format(value);
 const statusLabels: Record<string, string> = { accepted: 'Aceptado', preparing: 'Preparando', ready: 'En camino', delivered: 'Entregado' };
@@ -208,11 +211,24 @@ export function OrdersPage() {
 
 export function SellerPage() {
   const overview = useGetSellerOverview();
+  const storeProfile = useGetProfile();
   const settings = useGetAdminSettings();
   const requestFeatured = useCreateFeaturedRequest();
   const featuredRequests = useListFeaturedRequests({ query: { queryKey: getListFeaturedRequestsQueryKey(), refetchInterval: 15_000 } });
   const queryClient = useQueryClient();
-  const [highlightProduct, setHighlightProduct] = useState<Product | null>(null);
+  const updateStoreAvailability = useUpdateSellerAvailability();
+  const [storeAvailabilityError, setStoreAvailabilityError] = useState('');
+  const setStoreOpen = (isOpen: boolean) => {
+    setStoreAvailabilityError('');
+    updateStoreAvailability.mutate({ data: { isOpen } }, {
+      onSuccess: (updated) => {
+        queryClient.setQueryData(['/api/l4/profile'], updated);
+        queryClient.invalidateQueries({ queryKey: ['/api/l4/products'] });
+      },
+      onError: () => setStoreAvailabilityError('No pudimos actualizar el estado de tu tienda. Inténtalo de nuevo.'),
+    });
+  };
+  const [highlightProduct, setHighlightProduct] = useState<Pick<Product, 'id' | 'title'> | null>(null);
   const [highlightConfirmed, setHighlightConfirmed] = useState(false);
   const [highlightSent, setHighlightSent] = useState(false);
   const [highlightError, setHighlightError] = useState('');
@@ -285,6 +301,18 @@ export function SellerPage() {
           <Metric label="Pedidos entregados" value={String(overview.data?.orderCount ?? 0)} />
           <Metric label="Clientes frecuentes" value={String(overview.data?.frequentBuyers.length ?? 0)} />
         </div>
+        <section className="mt-5 flex flex-col justify-between gap-4 rounded-[1.4rem] border border-border bg-card p-5 sm:flex-row sm:items-center" aria-labelledby="store-availability-heading" data-testid="panel-store-availability">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.16em] text-[#638049]">Tu tienda</p>
+            <h2 id="store-availability-heading" className="mt-1 font-serif text-xl font-semibold text-[#29445f]">{storeProfile.data?.isOpen ? 'Tienda Abierta' : 'Tienda Cerrada'}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Si la cierras, las personas verán el aviso y no podrán iniciar compras.</p>
+            {storeAvailabilityError && <p className="mt-2 text-xs text-destructive" role="alert">{storeAvailabilityError}</p>}
+          </div>
+          <label className="flex items-center gap-3 text-sm font-semibold text-[#29445f]">
+            <span>{storeProfile.data?.isOpen ? 'Abierta' : 'Cerrada'}</span>
+            <Switch checked={storeProfile.data?.isOpen ?? true} disabled={!storeProfile.data || updateStoreAvailability.isPending} onCheckedChange={setStoreOpen} aria-label="Cambiar disponibilidad de la tienda" data-testid="switch-store-availability" />
+          </label>
+        </section>
         <div className="mt-5 grid gap-5 lg:grid-cols-[1.5fr_.8fr]">
           <section className="rounded-[1.6rem] border border-border bg-card p-5 sm:p-7" aria-labelledby="sales-chart-title">
             <div className="mb-5">
@@ -349,20 +377,32 @@ export function SellerPage() {
 
 export function SellerListingsPage() {
   const profile = useGetProfile();
-  const products = useListProducts();
+  const products = useListProducts({ includeInactive: true });
   const categories = useListCategories();
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
   const uploadImage = useUploadImage();
   const deleteProduct = useDeleteProduct();
+  const updateAvailability = useUpdateProductAvailability();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<ProductInput>({ title: '', description: '', price: 1, categoryId: '' });
   const [editingId, setEditingId] = useState('');
   const [photoPreview, setPhotoPreview] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoUploadError, setPhotoUploadError] = useState('');
+  const [availabilityError, setAvailabilityError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const mine = (products.data ?? []).filter((product) => product.sellerId === profile.data?.id);
+  const setProductActive = (productId: string, isActive: boolean) => {
+    setAvailabilityError('');
+    updateAvailability.mutate(
+      { productId, data: { isActive } },
+      {
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['/api/l4/products'] }),
+        onError: () => setAvailabilityError('No pudimos cambiar la disponibilidad de este aviso.'),
+      },
+    );
+  };
   const reset = () => {
     setDraft({ title: '', description: '', price: 1, categoryId: '' });
     setEditingId('');
@@ -448,7 +488,8 @@ export function SellerListingsPage() {
       </form>
       <div className="space-y-3">
         <div className="flex items-end justify-between"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-[#638049]">Publicado en el mercado</p><h2 className="mt-1 font-serif text-2xl font-semibold text-[#29445f]">Mis avisos</h2></div><span className="text-xs text-muted-foreground" data-testid="text-owned-listing-count">{mine.length} productos</span></div>
-        {mine.length === 0 ? <StatePanel title="Tu estante está vacío." detail="Agrega tu primer aviso con el formulario de al lado." /> : mine.map((product) => <article key={product.id} className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center" data-testid={`card-owned-listing-${product.id}`}><div className="flex items-center gap-3"><div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[#eaf4df]">{product.imageUrl ? <img src={product.imageUrl} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center font-serif text-lg text-[#52743a]">{product.categoryName.slice(0, 1)}</div>}</div><div><p className="font-semibold text-[#29445f]">{product.title}</p><p className="mt-1 text-xs text-muted-foreground">{fmtMoney(product.price)} · {product.categoryName}</p></div></div><div className="flex gap-2"><button onClick={() => edit(product.id)} className="rounded-full bg-muted px-3 py-2 text-xs font-semibold" data-testid={`button-edit-listing-${product.id}`}>Editar</button><button onClick={() => { if (window.confirm(`¿Quitar «${product.title}» del mercado?`)) deleteProduct.mutate({ productId: product.id }, { onSuccess: () => queryClient.invalidateQueries({ queryKey: ['/api/l4/products'] }) }); }} disabled={deleteProduct.isPending} className="rounded-full bg-[#f8e8e4] px-3 py-2 text-xs font-semibold text-[#a44236]" data-testid={`button-delete-listing-${product.id}`}>Quitar</button></div></article>)}
+        {availabilityError && <p className="text-sm text-destructive" role="alert" data-testid="status-listing-availability-error">{availabilityError}</p>}
+        {mine.length === 0 ? <StatePanel title="Tu estante está vacío." detail="Agrega tu primer aviso con el formulario de al lado." /> : mine.map((product) => <article key={product.id} className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center" data-testid={`card-owned-listing-${product.id}`}><div className="flex items-center gap-3"><div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[#eaf4df]">{product.imageUrl ? <img src={product.imageUrl} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center font-serif text-lg text-[#52743a]">{product.categoryName.slice(0, 1)}</div>}</div><div><p className="font-semibold text-[#29445f]">{product.title}</p><p className="mt-1 text-xs text-muted-foreground">{fmtMoney(product.price)} · {product.categoryName}</p></div></div><div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-xs font-semibold text-[#29445f]"><span>{product.isActive ? 'Visible' : 'Pausado'}</span><Switch checked={product.isActive} disabled={updateAvailability.isPending} onCheckedChange={(checked) => setProductActive(product.id, checked)} aria-label={`${product.isActive ? 'Pausar' : 'Activar'} ${product.title}`} data-testid={`switch-listing-${product.id}`} /></label><button onClick={() => edit(product.id)} className="rounded-full bg-muted px-3 py-2 text-xs font-semibold" data-testid={`button-edit-listing-${product.id}`}>Editar</button><button onClick={() => { if (window.confirm(`¿Quitar «${product.title}» del mercado?`)) deleteProduct.mutate({ productId: product.id }, { onSuccess: () => queryClient.invalidateQueries({ queryKey: ['/api/l4/products'] }) }); }} disabled={deleteProduct.isPending} className="rounded-full bg-[#f8e8e4] px-3 py-2 text-xs font-semibold text-[#a44236]" data-testid={`button-delete-listing-${product.id}`}>Quitar</button></div></article>)}
       </div>
     </div>}
   </section></SiteShell>;

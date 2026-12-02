@@ -105,6 +105,9 @@ paths:
           schema:
             type: string
             enum: [featured, rating, newest]
+        - in: query
+          name: includeInactive
+          schema: { type: boolean }
       responses:
         "200":
           description: Products
@@ -146,6 +149,27 @@ paths:
       responses:
         "200":
           description: Updated product
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+  /l4/products/{productId}/availability:
+    patch:
+      operationId: updateProductAvailability
+      tags: [marketplace]
+      summary: Show or pause an owned product in the public market
+      parameters:
+        - in: path
+          name: productId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductAvailabilityInput" }
+      responses:
+        "200":
+          description: Updated product availability
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Product" }
@@ -611,6 +635,22 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SellerOverview" }
+  /l4/seller/availability:
+    patch:
+      operationId: updateSellerAvailability
+      tags: [marketplace]
+      summary: Open or close the signed-in seller store
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StoreAvailabilityInput" }
+      responses:
+        "200":
+          description: Updated seller profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
 components:
   schemas:
     HealthStatus:
@@ -637,8 +677,9 @@ components:
         avatarUrl: { type: ["string", "null"] }
         isBlocked: { type: boolean }
         isAdmin: { type: boolean }
+        isOpen: { type: boolean }
         createdAt: { type: string }
-      required: [id, email, displayName, shopName, phone, isBlocked, isAdmin, createdAt]
+      required: [id, email, displayName, shopName, phone, isBlocked, isAdmin, isOpen, createdAt]
     ProfileInput:
       type: object
       properties:
@@ -650,6 +691,16 @@ components:
         acceptedTerms: { type: boolean }
         isAdult: { type: boolean }
       required: [email, displayName, shopName, phone, acceptedTerms, isAdult]
+    StoreAvailabilityInput:
+      type: object
+      properties:
+        isOpen: { type: boolean }
+      required: [isOpen]
+    ProductAvailabilityInput:
+      type: object
+      properties:
+        isActive: { type: boolean }
+      required: [isActive]
     UploadImageInput:
       type: object
       properties:
@@ -693,12 +744,14 @@ components:
         categoryId: { type: string }
         categoryName: { type: string }
         imageUrl: { type: ["string", "null"] }
+        isActive: { type: boolean }
+        sellerIsOpen: { type: boolean }
         featured: { type: boolean }
         featuredUntil: { type: ["string", "null"] }
         averageRating: { type: number }
         reviewCount: { type: integer }
         createdAt: { type: string }
-      required: [id, sellerId, sellerName, sellerPhone, shopName, title, description, price, categoryId, categoryName, featured, averageRating, reviewCount, createdAt]
+      required: [id, sellerId, sellerName, sellerPhone, shopName, title, description, price, categoryId, categoryName, isActive, sellerIsOpen, featured, averageRating, reviewCount, createdAt]
     ProductInput:
       type: object
       properties:
